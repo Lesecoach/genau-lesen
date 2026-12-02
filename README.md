@@ -1,16 +1,29 @@
 # Genau lesen
 
-Lese-App für Grundschulkinder (Klassen 2–4, Deutsch als Zweitsprache) nach dem Prinzip des wiederholten Lautlesens.
+Lese-App für Grundschulkinder (Klassen 2–4, Deutsch als Zweitsprache) nach dem Prinzip des angeleiteten, wiederholten Lautlesens. Grundlage sind der **Systemprompt v8 – KI-Lesecoach** und die Design-Vorgaben „App-Entwicklung“.
 
-## Stand: Technik-Test
+Online: https://lesecoach.github.io/genau-lesen/ · Technik-Test: https://lesecoach.github.io/genau-lesen/test.html
 
-`index.html` ist ein Machbarkeitstest für das iPad:
+## Aufbau
 
-1. **Azure-Zugang** – Schlüssel und Region eintragen (bleiben nur auf diesem Gerät gespeichert), Verbindung testen.
-2. **Text vorlesen** – Aufnahme, Azure Pronunciation Assessment (de-DE), Auswertung nach der Entscheidungstabelle aus Systemprompt v8 und Anzeige der gelben Markierungen. Schwellenwerte sind einstellbar.
-3. **Einzelnes Wort üben** – Einzelwort-Auswertung und Aussprachevorbild (Tempo 0,7).
-4. **Vorlesestimme** – Azure-Stimmen zum Vergleichen (Tempo 0,85).
+| Bereich | Inhalt |
+|---|---|
+| Kinderbereich | Tier antippen → Begrüßung → Text lesen (Starten / Fertig gelesen) → Rückmeldung mit gelben Markierungen → Wörter üben (eigener Versuch, Vorbild, höchstens 3 Versuche) → bis zu 3 reguläre + 2 freiwillige Durchgänge → Abschluss. Sprechblasen-Knopf für Fragen an den Coach. |
+| Lehrkraftbereich (Schloss, PIN) | Kinder als Tier anlegen, Texte einfügen oder hochladen (Word, PDF, TXT) und zuweisen, Übersichten je Tier, Einstellungen (Zugangsschlüssel, Modell, Stimme, Tempo, Schwellenwerte, PIN, Zurücksetzen). |
 
-Tonaufnahmen werden nicht gespeichert.
+## Technik (Prototyp)
 
-Verwendet das Azure Speech SDK für JavaScript (`vendor/`, MIT-Lizenz) und die Schrift Andika (SIL Open Font License).
+- Statische Web-App auf GitHub Pages, auf dem iPad über „Zum Home-Bildschirm“ wie eine App nutzbar.
+- **Azure Speech** (de-DE): Pronunciation Assessment für Lesung und Einzelwörter, freie Spracheingabe, Vorlesestimmen.
+- **Claude** (Claude API, Standard: Claude Haiku 5.5) übernimmt den Lesecoach nach Systemprompt v8 (`app/systemprompt.js`). Antworten kommen als JSON. Antwortet Claude nicht, wiederholt die App die Anfrage einmal und nutzt danach feste Sätze und die Entscheidungstabelle (`app/eval.js`).
+- Daten (PIN als Hash, Tiere, Texte, Ergebnisse, Einstellungen inkl. Schlüssel) liegen **nur im Browser des jeweiligen Geräts**. Tonaufnahmen werden nicht gespeichert, Namen nicht erfasst.
+
+Für den Einsatz mit Kindern ist ein kleiner Server vorgesehen, der die Schlüssel verwahrt und die Daten geräteübergreifend speichert.
+
+## Dateien
+
+- `index.html`, `app/` – die App
+- `test.html` – Technik-Test mit Azure-Rohdaten
+- `vendor/` – eingebundene Bibliotheken (Azure Speech SDK, Anthropic SDK, mammoth, pdf.js); neu erzeugen mit `npm install && npm run vendor`
+
+Schrift: Andika (SIL Open Font License).

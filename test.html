@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Genau lesen">
+<title>Genau lesen – Technik-Test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eaf4fc;
+    --card: #ffffff;
+    --ink: #1f3446;
+    --muted: #5d7385;
+    --blue: #3d8fd1;
+    --blue-dark: #2a6fa8;
+    --blue-soft: #d4e8f7;
+    --line: #c9dcec;
+    --mark: #ffd84d;       /* Gelb: nur für Markierungen */
+    --ok: #3f9b6f;
+    --err: #c2493d;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Andika", system-ui, sans-serif;
+    font-size: 18px;
+    line-height: 1.5;
+    padding: 16px;
+    padding-bottom: 48px;
+  }
+  main { max-width: 900px; margin: 0 auto; display: grid; gap: 18px; }
+  header h1 { margin: 4px 0 0; font-size: 30px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  section {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(31, 52, 70, .06);
+  }
+  h2 { margin: 0 0 12px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  h2 .num {
+    display: inline-grid; place-items: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--blue-soft); color: var(--blue-dark); font-size: 17px;
+  }
+  label { display: block; font-weight: 700; margin: 10px 0 4px; }
+  input, select, textarea {
+    font: inherit; color: inherit;
+    width: 100%; padding: 10px 12px;
+    border: 2px solid var(--line); border-radius: 12px; background: #fbfdff;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
+  .btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+  button {
+    font: inherit; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 22px; min-height: 56px;
+    border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--blue); color: #fff;
+    touch-action: manipulation;
+  }
+  button.secondary { background: var(--blue-soft); color: var(--blue-dark); }
+  button.stop { background: var(--err); }
+  button:disabled { opacity: .45; cursor: default; }
+  button svg { width: 26px; height: 26px; flex: none; }
+  .hint { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+  .status { margin-top: 12px; min-height: 28px; font-weight: 700; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .pulse {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--err); margin-right: 8px; vertical-align: middle;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .dots::after { content: ""; animation: dots 1.5s steps(4) infinite; }
+  @keyframes pulse { 50% { transform: scale(1.5); opacity: .5; } }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  /* Lesetext */
+  .readtext {
+    font-size: 30px; line-height: 2.1;
+    padding: 18px 20px; border-radius: 14px; background: #f7fbff;
+    border: 2px solid var(--line);
+    max-height: 50vh; overflow-y: auto;
+  }
+  .w { padding: 2px 4px; border-radius: 8px; border: 3px solid transparent; }
+  .w.m-falsch { background: var(--mark); }
+  .w.m-aus { border-color: var(--mark); }
+  .gap-mark {
+    display: inline-block; width: 0; height: 0; margin: 0 3px;
+    border-left: 9px solid transparent; border-right: 9px solid transparent;
+    border-bottom: 15px solid var(--mark);
+    vertical-align: -2px;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; font-size: 15px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 16px; margin-top: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 700; }
+  .tablewrap { overflow-x: auto; }
+  .d-korrekt { color: var(--ok); }
+  .d-unsicher { color: var(--muted); }
+  .d-fehler { color: var(--err); font-weight: 700; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--blue-dark); font-weight: 700; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #f3f7fa; padding: 10px; border-radius: 10px; max-height: 300px; overflow: auto; }
+  .bigword { font-size: 44px; text-align: center; margin: 8px 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Genau lesen · Technik-Test</h1>
+    <p>Prüft, ob Mikrofon, Azure-Ausspracheauswertung und Vorlesestimme auf diesem Gerät funktionieren. Es wird nichts gespeichert außer Schlüssel und Region – und die nur auf diesem Gerät.</p>
+  </header>
+
+  <!-- 1. Zugang -->
+  <section>
+    <h2><span class="num">1</span>Azure-Zugang</h2>
+    <div class="row">
+      <div>
+        <label for="key">Azure-Speech-Schlüssel</label>
+        <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Schlüssel 1 aus dem Azure-Portal">
+      </div>
+      <div>
+        <label for="region">Region</label>
+        <select id="region">
+          <option value="westeurope">West Europe (westeurope)</option>
+          <option value="germanywestcentral">Germany West Central (germanywestcentral)</option>
+          <option value="northeurope">North Europe (northeurope)</option>
+          <option value="swedencentral">Sweden Central (swedencentral)</option>
+          <option value="francecentral">France Central (francecentral)</option>
+          <option value="switzerlandnorth">Switzerland North (switzerlandnorth)</option>
+        </select>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="btnSave" class="secondary">Speichern</button>
+      <button id="btnTest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        Verbindung testen
+      </button>
+    </div>
+    <p class="hint">„Verbindung testen“ lässt die Stimme „Die Verbindung steht.“ sagen. Lautsprecher einschalten.</p>
+    <div id="statusConn" class="status"></div>
+  </section>
+
+  <!-- 2. Text lesen -->
+  <section>
+    <h2><span class="num">2</span>Text vorlesen</h2>
+    <label for="refText">Lesetext (zum Testen änderbar)</label>
+    <textarea id="refText">Der kleine Fuchs läuft über die Wiese. Er sucht seine Freunde im Wald. Am Bach trinkt er kühles Wasser.</textarea>
+    <p class="hint">Zum Testen ruhig absichtlich Fehler machen: ein Wort auslassen, ein Wort dazu sagen, ein Wort durch ein anderes ersetzen, ein Wort falsch aussprechen.</p>
+
+    <div id="readDisplay" class="readtext" style="margin-top:14px"></div>
+
+    <div class="btns">
+      <button id="btnStart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        Starten
+      </button>
+      <button id="btnStop" class="stop" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+        Fertig gelesen
+      </button>
+    </div>
+    <div id="statusRead" class="status"></div>
+
+    <div class="legend">
+      <span><span class="w m-falsch">Wort</span> falsch gelesen</span>
+      <span><span class="w m-aus">Wort</span> ausgelassen</span>
+      <span><span class="gap-mark"></span> Wort hinzugefügt</span>
+    </div>
+
+    <div id="resultArea" hidden>
+      <div class="row" style="margin-top:14px">
+        <div>
+          <label for="thLow">Schwelle „falsch“ (unter)</label>
+          <input id="thLow" type="number" min="0" max="100" value="50" inputmode="numeric">
+        </div>
+        <div>
+          <label for="thHigh">Schwelle „korrekt“ (ab)</label>
+          <input id="thHigh" type="number" min="0" max="100" value="70" inputmode="numeric">
+        </div>
+      </div>
+      <p class="hint">Schwellen ändern wertet dieselbe Aufnahme sofort neu aus (Entscheidungstabelle aus dem Systemprompt v8).</p>
+      <p><strong>Erkannt:</strong> <span id="transcript"></span></p>
+      <div class="tablewrap"><table id="resultTable"></table></div>
+      <label for="testNote">Was habe ich absichtlich anders gelesen? (optional)</label>
+      <textarea id="testNote" style="min-height:70px" placeholder="z. B. „kleine“ ausgelassen, „Hund“ statt „Fuchs“, „schnell“ hinzugefügt"></textarea>
+      <div class="btns">
+        <button id="btnCopy" class="secondary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+          Ergebnis kopieren
+        </button>
+      </div>
+      <p class="hint">Kopiert Lesetext, Erkanntes, Schwellen, Notiz und Tabelle als Text – zum Einfügen in ein gemeinsames Dokument.</p>
+      <div id="statusCopy" class="status"></div>
+      <details>
+        <summary>Rohdaten von Azure</summary>
+        <pre id="raw"></pre>
+      </details>
+    </div>
+  </section>
+
+  <!-- 3. Einzelwort -->
+  <section>
+    <h2><span class="num">3</span>Einzelnes Wort üben</h2>
+    <label for="singleWord">Wort oder Satzteil</label>
+    <input id="singleWord" value="Freunde">
+    <div class="bigword" id="singleShow">Freunde</div>
+    <div class="btns">
+      <button id="btnWord">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        Wort lesen
+      </button>
+      <button id="btnWordModel" class="secondary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        Vorbild anhören
+      </button>
+    </div>
+    <p class="hint">Hier stoppt die Aufnahme von selbst, sobald eine kurze Pause kommt.</p>
+    <div id="statusWord" class="status"></div>
+  </section>
+
+  <!-- 4. Stimme -->
+  <section>
+    <h2><span class="num">4</span>Vorlesestimme</h2>
+    <div class="row">
+      <div>
+        <label for="voice">Stimme</label>
+        <select id="voice">
+          <option value="de-DE-KatjaNeural">Katja (weiblich)</option>
+          <option value="de-DE-AmalaNeural">Amala (weiblich)</option>
+          <option value="de-DE-LouisaNeural">Louisa (weiblich)</option>
+          <option value="de-DE-SeraphinaMultilingualNeural">Seraphina (weiblich, sehr natürlich)</option>
+          <option value="de-DE-ConradNeural">Conrad (männlich)</option>
+          <option value="de-DE-KillianNeural">Killian (männlich)</option>
+          <option value="de-DE-FlorianMultilingualNeural">Florian (männlich, sehr natürlich)</option>
+          <option value="de-DE-GiselaNeural">Gisela (Kinderstimme)</option>
+        </select>
+      </div>
+      <div>
+        <label for="rateCoach">Tempo Coach-Sätze</label>
+        <input id="rateCoach" type="number" step="0.05" min="0.5" max="1.5" value="0.85" inputmode="decimal">
+      </div>
+    </div>
+    <label for="ttsText">Satz</label>
+    <input id="ttsText" value="Schau dir die gelben Stellen an. Die üben wir jetzt.">
+    <div class="btns">
+      <button id="btnSpeak">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
+        Satz vorlesen
+      </button>
+    </div>
+    <p class="hint">Das Aussprachevorbild (Abschnitt 3) wird mit Tempo 0,7 gesprochen.</p>
+    <div id="statusVoice" class="status"></div>
+  </section>
+</main>
+
+<script src="vendor/microsoft.cognitiveservices.speech.sdk.bundle-min.js"></script>
+<script>
+(() => {
+  "use strict";
+  const SDK = window.SpeechSDK;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Speicher (nur dieses Gerät) ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* privat: ignorieren */ } },
+  };
+  $("key").value = store.get("gl.azureKey", "");
+  $("region").value = store.get("gl.azureRegion", "westeurope");
+  $("voice").value = store.get("gl.voice", "de-DE-KatjaNeural");
+  $("voice").addEventListener("change", () => store.set("gl.voice", $("voice").value));
+
+  function setStatus(el, text, kind) {
+    el.className = "status" + (kind ? " " + kind : "");
+    el.textContent = "";
+    if (kind === "rec") {
+      const p = document.createElement("span"); p.className = "pulse"; el.append(p);
+    }
+    const t = document.createElement("span");
+    t.textContent = text;
+    if (kind === "wait") t.className = "dots";
+    el.append(t);
+  }
+
+  function config() {
+    if (!SDK) throw new Error("Das Azure-Sprachpaket wurde nicht geladen.");
+    const key = $("key").value.trim();
+    const region = $("region").value;
+    if (!key) throw new Error("Bitte zuerst den Azure-Schlüssel eintragen.");
+    const c = SDK.SpeechConfig.fromSubscription(key, region);
+    c.speechRecognitionLanguage = "de-DE";
+    return c;
+  }
+
+  function explain(err) {
+    const s = String(err && (err.message || err.errorDetails || err) || err);
+    if (/401|Unauthorized|1006|authentication|invalid subscription/i.test(s))
+      return "Zugang abgelehnt – Schlüssel oder Region stimmen nicht. (" + s + ")";
+    if (/NotAllowed|Permission|denied/i.test(s))
+      return "Das Mikrofon ist nicht erlaubt. In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.";
+    if (/network|websocket|1006|Unable to contact/i.test(s))
+      return "Keine Verbindung zu Azure. Internet prüfen. (" + s + ")";
+    return s;
+  }
+
+  $("btnSave").addEventListener("click", () => {
+    store.set("gl.azureKey", $("key").value.trim());
+    store.set("gl.azureRegion", $("region").value);
+    setStatus($("statusConn"), "Gespeichert (nur auf diesem Gerät).", "ok");
+  });
+
+  // ---------- Audio-Wiedergabe (iPad: im Tipp-Moment freischalten) ----------
+  let audioCtx = null;
+  function unlockAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    // kurzer stiller Ton, damit iOS die Wiedergabe freigibt
+    const b = audioCtx.createBuffer(1, 1, 22050);
+    const s = audioCtx.createBufferSource();
+    s.buffer = b; s.connect(audioCtx.destination); s.start(0);
+  }
+  function playBuffer(arrayBuffer) {
+    return new Promise((resolve, reject) => {
+      audioCtx.decodeAudioData(arrayBuffer.slice(0), (buf) => {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf; src.connect(audioCtx.destination);
+        src.onended = resolve; src.start(0);
+      }, (e) => reject(e || new Error("Audio konnte nicht abgespielt werden.")));
+    });
+  }
+  const escXml = (s) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
+
+  function speak(text, rate) {
+    return new Promise((resolve, reject) => {
+      let cfg;
+      try { cfg = config(); } catch (e) { reject(e); return; }
+      cfg.speechSynthesisOutputFormat = SDK.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
+      const synth = new SDK.SpeechSynthesizer(cfg, null);
+      const ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="de-DE">' +
+        '<voice name="' + $("voice").value + '"><prosody rate="' + rate + '">' + escXml(text) +
+        "</prosody></voice></speak>";
+      synth.speakSsmlAsync(ssml, (r) => {
+        synth.close();
+        if (r.reason === SDK.ResultReason.SynthesizingAudioCompleted) {
+          playBuffer(r.audioData).then(resolve, reject);
+        } else {
+          reject(new Error(r.errorDetails || "Sprachausgabe fehlgeschlagen."));
+        }
+      }, (e) => { synth.close(); reject(e); });
+    });
+  }
+
+  $("btnTest").addEventListener("click", async () => {
+    unlockAudio();
+    setStatus($("statusConn"), "Teste Verbindung", "wait");
+    try {
+      await speak("Die Verbindung steht.", 0.85);
+      setStatus($("statusConn"), "Verbindung zu Azure funktioniert.", "ok");
+    } catch (e) {
+      setStatus($("statusConn"), explain(e), "err");
+    }
+  });
+
+  $("btnSpeak").addEventListener("click", async () => {
+    unlockAudio();
+    const rate = Math.min(1.5, Math.max(0.5, parseFloat($("rateCoach").value) || 0.85));
+    setStatus($("statusVoice"), "Erzeuge Sprache", "wait");
+    try { await speak($("ttsText").value, rate); setStatus($("statusVoice"), "", ""); }
+    catch (e) { setStatus($("statusVoice"), explain(e), "err"); }
+  });
+
+  // ---------- Text in Wörter zerlegen ----------
+  const norm = (s) => s.toLocaleLowerCase("de-DE").replace(/[^\p{L}\p{N}]/gu, "");
+  function tokenize(text) {
+    const tokens = text.split(/\s+/).filter(Boolean);
+    const words = [];
+    tokens.forEach((t) => { const n = norm(t); if (n) words.push({ pos: words.length + 1, text: t, norm: n }); });
+    return words;
+  }
+
+  // ---------- Darstellung des Textes mit Markierungen ----------
+  function renderText(words, marks) {
+    // marks: { words: {index: "falsch"|"aus"}, gaps: Set(gapIndex) }
+    const box = $("readDisplay");
+    box.textContent = "";
+    for (let g = 0; g <= words.length; g++) {
+      if (marks && marks.gaps.has(g)) {
+        const tri = document.createElement("span");
+        tri.className = "gap-mark"; tri.title = "hier wurde ein Wort hinzugefügt";
+        box.append(tri);
+      }
+      if (g === words.length) break;
+      const s = document.createElement("span");
+      s.className = "w";
+      const m = marks && marks.words[g];
+      if (m === "falsch") s.classList.add("m-falsch");
+      if (m === "aus") s.classList.add("m-aus");
+      s.textContent = words[g].text;
+      box.append(s, " ");
+    }
+  }
+  $("refText").addEventListener("input", () => renderText(tokenize($("refText").value), null));
+  renderText(tokenize($("refText").value), null);
+
+  // ---------- Azure-Ergebnis → erkannte Wörter ----------
+  function recognizedWords(segments) {
+    const out = [];
+    segments.forEach((seg) => {
+      const nb = seg && seg.NBest && seg.NBest[0];
+      (nb && nb.Words || []).forEach((w) => {
+        const pa = w.PronunciationAssessment || {};
+        const type = pa.ErrorType || "None";
+        if (type === "Omission") return; // Auslassungen bestimmen wir über alle Abschnitte selbst
+        const n = norm(w.Word || "");
+        if (!n) return;
+        out.push({ word: w.Word, norm: n, acc: typeof pa.AccuracyScore === "number" ? pa.AccuracyScore : null, type });
+      });
+    });
+    return out;
+  }
+
+  // Wort-Abgleich (längste gemeinsame Folge)
+  function align(a, b) {
+    const n = a.length, m = b.length;
+    const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { ops.push({ t: "match", i, j }); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ t: "del", i }); i++; }
+      else { ops.push({ t: "ins", j }); j++; }
+    }
+    while (i < n) ops.push({ t: "del", i: i++ });
+    while (j < m) ops.push({ t: "ins", j: j++ });
+    return ops;
+  }
+
+  // Entscheidungstabelle aus Systemprompt v8, Abschnitt 3
+  function evaluate(words, rec, lo, hi) {
+    const per = words.map((w) => ({ ...w, azure: "Omission", acc: null, heard: "", decision: "", mark: null, note: "" }));
+    const gaps = {}; // gapIndex -> [{word, norm, ...}]
+    let next = 0;
+    align(words.map((w) => w.norm), rec.map((r) => r.norm)).forEach((op) => {
+      if (op.t === "match") {
+        const r = rec[op.j];
+        Object.assign(per[op.i], { azure: r.type === "Mispronunciation" ? "Mispronunciation" : "None", acc: r.acc, heard: r.word });
+        next = op.i + 1;
+      } else if (op.t === "del") {
+        next = op.i + 1;
+      } else {
+        (gaps[next] = gaps[next] || []).push({ ...rec[op.j], used: false });
+      }
+    });
+
+    const matched = per.filter((p) => p.azure !== "Omission").length;
+    const unusable = rec.length === 0 || matched < words.length / 2;
+
+    // 1. Wortweise Bewertung
+    per.forEach((p) => {
+      if (p.azure === "Omission") { p.decision = "ausgelassen"; p.mark = "aus"; return; }
+      if (p.acc === null) { p.decision = "nicht sicher beurteilbar"; p.note = "kein Wert"; return; }
+      if (p.acc >= hi) { p.decision = "korrekt"; if (p.azure === "Mispronunciation") p.note = "Azure meldet Fehler trotz hohem Wert"; return; }
+      if (p.acc < lo && p.azure === "Mispronunciation") { p.decision = "falsch ausgesprochen"; p.mark = "falsch"; return; }
+      p.decision = "nicht sicher beurteilbar";
+      p.note = p.acc < lo ? "widersprüchlich (niedriger Wert, kein Fehler gemeldet)" : "Graubereich";
+    });
+
+    // 2. Selbstkorrekturen: Einfügung = Wiederholung/Wortanfang des folgenden, korrekt gelesenen Wortes
+    const selfCorr = [];
+    Object.keys(gaps).forEach((g) => {
+      const nxt = per[+g];
+      gaps[g].forEach((ins) => {
+        if (nxt && nxt.decision === "korrekt" && nxt.norm.startsWith(ins.norm)) {
+          ins.used = true; selfCorr.push({ word: ins.word, before: nxt.text, pos: nxt.pos });
+        }
+      });
+    });
+
+    // 3. Ersetzungen: Auslassung + Einfügung an derselben Stelle
+    per.forEach((p, i) => {
+      if (p.azure !== "Omission") return;
+      const cand = [...(gaps[i] || []), ...(gaps[i + 1] || [])].find((x) => !x.used);
+      if (cand) {
+        cand.used = true;
+        Object.assign(p, { decision: "ersetzt", mark: "falsch", heard: cand.word, note: "statt „" + p.text + "“ gelesen: „" + cand.word + "“" });
+      }
+    });
+
+    // 4. Übrige Einfügungen
+    const inserted = [];
+    Object.keys(gaps).forEach((g) => gaps[g].forEach((ins) => { if (!ins.used) inserted.push({ gap: +g, word: ins.word }); }));
+
+    return { per, inserted, selfCorr, unusable };
+  }
+
+  // ---------- Ergebnis anzeigen ----------
+  let last = null; // { words, segments }
+  let report = null; // { header: [...], rows: [[...]] } für „Ergebnis kopieren“
+  function showResult() {
+    if (!last) return;
+    const lo = +$("thLow").value || 50, hi = +$("thHigh").value || 70;
+    const words = last.words;
+    const rec = recognizedWords(last.segments);
+    const res = evaluate(words, rec, lo, hi);
+
+    $("resultArea").hidden = false;
+    $("transcript").textContent = last.segments.map((s) => s.DisplayText || "").join(" ").trim() || "(nichts)";
+    $("raw").textContent = JSON.stringify(last.segments, null, 2);
+
+    if (res.unusable) {
+      renderText(words, null);
+      setStatus($("statusRead"), "Unbrauchbare Aufnahme: weniger als die Hälfte der Wörter erkannt. (Kind hört: „Ich konnte dich nicht gut hören. Lies bitte noch einmal.“)", "err");
+    } else {
+      const marks = { words: {}, gaps: new Set(res.inserted.map((x) => x.gap)) };
+      res.per.forEach((p, i) => { if (p.mark) marks.words[i] = p.mark; });
+      renderText(words, marks);
+      const n = Object.keys(marks.words).length + marks.gaps.size;
+      setStatus($("statusRead"), n ? n + " Stelle(n) markiert." : "Keine Markierung – alle Wörter genau gelesen.", "ok");
+    }
+
+    const tbl = $("resultTable");
+    tbl.textContent = "";
+    const header = ["Pos.", "Zielwort", "Erkannt", "Azure", "Score", "Entscheidung"];
+    const head = tbl.insertRow();
+    header.forEach((h) => {
+      const th = document.createElement("th"); th.textContent = h; head.append(th);
+    });
+    const marked = res.unusable ? 0 : res.per.filter((p) => p.mark).length + new Set(res.inserted.map((x) => x.gap)).size;
+    report = { header, rows: [], lo, hi, unusable: res.unusable, marked,
+      text: words.map((w) => w.text).join(" "), transcript: $("transcript").textContent };
+    const addRow = (cells, cls) => {
+      report.rows.push(cells.map(String));
+      const tr = tbl.insertRow();
+      cells.forEach((c, k) => { const td = tr.insertCell(); td.textContent = c; if (k === 5 && cls) td.className = cls; });
+    };
+    const insByGap = {};
+    res.inserted.forEach((x) => (insByGap[x.gap] = insByGap[x.gap] || []).push(x));
+    res.per.forEach((p, i) => {
+      (insByGap[i] || []).forEach((x) => addRow(["–", "", x.word, "Insertion", "", "hinzugefügt"], "d-fehler"));
+      const cls = p.decision === "korrekt" ? "d-korrekt" : p.mark ? "d-fehler" : "d-unsicher";
+      addRow([p.pos, p.text, p.heard, p.azure, p.acc === null ? "" : Math.round(p.acc),
+        p.decision + (p.note ? " – " + p.note : "")], cls);
+    });
+    (insByGap[res.per.length] || []).forEach((x) => addRow(["–", "", x.word, "Insertion", "", "hinzugefügt"], "d-fehler"));
+    res.selfCorr.forEach((s) => addRow(["–", "", s.word, "Insertion", "", "Selbstkorrektur vor „" + s.before + "“ (keine Markierung)"], "d-unsicher"));
+  }
+  $("thLow").addEventListener("input", showResult);
+  $("thHigh").addEventListener("input", showResult);
+
+  // ---------- Ergebnis kopieren ----------
+  function deviceName() {
+    const ua = navigator.userAgent;
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const os = ipad ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android"
+      : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Linux/.test(ua) ? "Linux" : "anderes Gerät";
+    const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox"
+      : /Safari\//.test(ua) ? "Safari" : "Browser";
+    return os + ", " + br;
+  }
+  function reportText() {
+    const r = report;
+    const lines = [
+      "Genau lesen – Technik-Test",
+      "Datum: " + new Date().toLocaleString("de-DE"),
+      "Gerät: " + deviceName(),
+      "Stimme: " + $("voice").selectedOptions[0].textContent,
+      "Schwellen: falsch unter " + r.lo + ", korrekt ab " + r.hi,
+      "",
+      "Lesetext: " + r.text,
+      "Erkannt: " + r.transcript,
+      "Absichtlich anders gelesen: " + ($("testNote").value.trim() || "(keine Angabe)"),
+      "Ergebnis: " + (r.unusable ? "unbrauchbare Aufnahme (weniger als die Hälfte erkannt)"
+        : r.marked ? r.marked + " Stelle(n) markiert" : "keine Markierung"),
+      "",
+      r.header.join("\t"),
+      ...r.rows.map((row) => row.join("\t")),
+    ];
+    return lines.join("\n");
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy"); ta.remove();
+      ok ? resolve() : reject(new Error("Kopieren nicht möglich"));
+    });
+  }
+  $("btnCopy").addEventListener("click", async () => {
+    if (!report) return;
+    const text = reportText();
+    try {
+      await copyText(text);
+      setStatus($("statusCopy"), "Kopiert! Jetzt im gemeinsamen Dokument einfügen.", "ok");
+    } catch {
+      $("raw").textContent = text;
+      $("raw").parentElement.open = true;
+      setStatus($("statusCopy"), "Kopieren hat nicht geklappt. Der Text steht unten unter „Rohdaten“ zum Markieren.", "err");
+    }
+  });
+
+  function makeRecognizer(referenceText) {
+    const cfg = config();
+    cfg.setProperty(SDK.PropertyId.Speech_SegmentationSilenceTimeoutMs, "1500");
+    const rec = new SDK.SpeechRecognizer(cfg, SDK.AudioConfig.fromDefaultMicrophoneInput());
+    const pa = new SDK.PronunciationAssessmentConfig(referenceText,
+      SDK.PronunciationAssessmentGradingSystem.HundredMark,
+      SDK.PronunciationAssessmentGranularity.Phoneme, true);
+    pa.applyTo(rec);
+    return rec;
+  }
+  const jsonOf = (result) => JSON.parse(result.properties.getProperty(SDK.PropertyId.SpeechServiceResponse_JsonResult) || "{}");
+
+  // ---------- Ganzen Text lesen ----------
+  let recognizer = null, segments = [], recError = null;
+  $("btnStart").addEventListener("click", () => {
+    unlockAudio();
+    const text = $("refText").value.trim();
+    const words = tokenize(text);
+    if (!words.length) { setStatus($("statusRead"), "Bitte einen Lesetext eintragen.", "err"); return; }
+    renderText(words, null);
+    $("resultArea").hidden = true;
+    segments = []; recError = null;
+    try { recognizer = makeRecognizer(text); }
+    catch (e) { setStatus($("statusRead"), explain(e), "err"); return; }
+
+    recognizer.recognized = (s, e) => {
+      if (e.result.reason === SDK.ResultReason.RecognizedSpeech) segments.push(jsonOf(e.result));
+    };
+    recognizer.canceled = (s, e) => {
+      if (e.reason === SDK.CancellationReason.Error) recError = e.errorDetails || "Fehler";
+    };
+    $("btnStart").disabled = true;
+    setStatus($("statusRead"), "Mikrofon wird gestartet", "wait");
+    recognizer.startContinuousRecognitionAsync(() => {
+      $("btnStop").disabled = false;
+      setStatus($("statusRead"), "Ich höre zu … Lies den ganzen Text vor. Danach „Fertig gelesen“ tippen.", "rec");
+    }, (err) => {
+      $("btnStart").disabled = false;
+      setStatus($("statusRead"), explain(err), "err");
+      try { recognizer.close(); } catch {}
+    });
+    last = { words, segments };
+  });
+
+  $("btnStop").addEventListener("click", () => {
+    if (!recognizer) return;
+    $("btnStop").disabled = true;
+    setStatus($("statusRead"), "Einen Moment, ich schaue mir das an", "wait");
+    const r = recognizer; recognizer = null;
+    r.stopContinuousRecognitionAsync(() => {
+      try { r.close(); } catch {}
+      $("btnStart").disabled = false;
+      if (recError && !segments.length) { setStatus($("statusRead"), explain(recError), "err"); return; }
+      showResult();
+    }, (err) => {
+      $("btnStart").disabled = false;
+      setStatus($("statusRead"), explain(err), "err");
+    });
+  });
+
+  // ---------- Einzelwort ----------
+  $("singleWord").addEventListener("input", () => { $("singleShow").textContent = $("singleWord").value; });
+  $("btnWordModel").addEventListener("click", async () => {
+    unlockAudio();
+    setStatus($("statusWord"), "Erzeuge Vorbild", "wait");
+    try { await speak($("singleWord").value, 0.7); setStatus($("statusWord"), "", ""); }
+    catch (e) { setStatus($("statusWord"), explain(e), "err"); }
+  });
+  $("btnWord").addEventListener("click", () => {
+    unlockAudio();
+    const text = $("singleWord").value.trim();
+    const words = tokenize(text);
+    if (!words.length) return;
+    let r;
+    try { r = makeRecognizer(text); } catch (e) { setStatus($("statusWord"), explain(e), "err"); return; }
+    $("btnWord").disabled = true;
+    setStatus($("statusWord"), "Ich höre zu …", "rec");
+    r.recognizeOnceAsync((result) => {
+      r.close(); $("btnWord").disabled = false;
+      if (result.reason !== SDK.ResultReason.RecognizedSpeech) {
+        setStatus($("statusWord"), result.reason === SDK.ResultReason.Canceled
+          ? explain(SDK.CancellationDetails.fromResult(result).errorDetails)
+          : "Ich konnte nichts hören. Bitte noch einmal.", "err");
+        return;
+      }
+      const lo = +$("thLow").value || 50, hi = +$("thHigh").value || 70;
+      const res = evaluate(words, recognizedWords([jsonOf(result)]), lo, hi);
+      const bad = res.per.filter((p) => p.mark).length + res.inserted.length;
+      const unsure = res.per.filter((p) => p.decision.startsWith("nicht sicher")).length;
+      const detail = res.per.map((p) => p.text + ": " + (p.acc === null ? "–" : Math.round(p.acc)) + " (" + p.decision + ")").join(", ");
+      if (bad) setStatus($("statusWord"), "Noch nicht gelungen → Vorbild geben. " + detail, "err");
+      else if (unsure) setStatus($("statusWord"), "Nicht sicher beurteilbar → wird nicht als Fehler gewertet. " + detail, "");
+      else setStatus($("statusWord"), "Gelungen! " + detail, "ok");
+    }, (err) => {
+      r.close(); $("btnWord").disabled = false;
+      setStatus($("statusWord"), explain(err), "err");
+    });
+  });
+
+  if (!SDK) setStatus($("statusConn"), "Das Azure-Sprachpaket konnte nicht geladen werden.", "err");
+})();
+</script>
+</body>
+</html>

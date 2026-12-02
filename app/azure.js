@@ -1,9 +1,9 @@
-// Azure Speech: Aufnahme mit Ausspracheauswertung, freie Spracheingabe, Sprachausgabe.
+// Spracherkennung (Azure Speech) und Sprachausgabe (Web Speech API, optional Azure-Stimmen).
 const SDK = () => window.SpeechSDK;
-let cfg = { key: "", region: "westeurope", voice: "de-DE-KatjaNeural" };
+let cfg = { key: "", region: "westeurope", voice: "web:auto" };
 
 export function configure({ azureKey, azureRegion, voice }) {
-  cfg = { key: (azureKey || "").trim(), region: azureRegion || "westeurope", voice: voice || "de-DE-KatjaNeural" };
+  cfg = { key: (azureKey || "").trim(), region: azureRegion || "westeurope", voice: voice || "web:auto" };
 }
 export const isConfigured = () => !!(SDK() && cfg.key);
 
@@ -25,9 +25,10 @@ export function explain(err) {
   return s || "Unbekannter Fehler";
 }
 
-// ---------- Audio (iPad: Wiedergabe im Tipp-Moment freischalten) ----------
+// ---------- Freischalten im Tipp-Moment (iPad) ----------
 let ctx = null;
-let current = null; // laufende Wiedergabe
+let current = null; // laufende Azure-Wiedergabe
+let speechUnlocked = false;
 export function unlockAudio() {
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -36,16 +37,76 @@ export function unlockAudio() {
     const s = ctx.createBufferSource();
     s.buffer = b; s.connect(ctx.destination); s.start(0);
   } catch { /* ohne Audio weiter */ }
+  // iOS gibt die Web Speech API erst nach einer Ausgabe während eines Tippens frei
+  try {
+    if (!speechUnlocked && window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0; u.lang = "de-DE";
+      speechSynthesis.speak(u);
+      speechUnlocked = true;
+    }
+  } catch { /* egal */ }
 }
+
+let speakToken = 0;
 export function stopSpeaking() {
+  speakToken++;
   if (current) { try { current.stop(); } catch {} current = null; }
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {}
 }
+
+// ---------- Web Speech API (Standard) ----------
+let voices = [];
+function loadVoices() {
+  try { voices = (window.speechSynthesis && speechSynthesis.getVoices()) || []; } catch { voices = []; }
+  return voices;
+}
+if (window.speechSynthesis) {
+  loadVoices();
+  try { speechSynthesis.addEventListener("voiceschanged", loadVoices); } catch { speechSynthesis.onvoiceschanged = loadVoices; }
+}
+// Deutsche Gerätestimmen (für die Auswahl im Lehrkraftbereich)
+export function deviceVoices() {
+  return loadVoices().filter((v) => v.lang && v.lang.toLowerCase().replace("_", "-").startsWith("de"));
+}
+function pickVoice() {
+  const de = deviceVoices();
+  if (!de.length) return null;
+  if (cfg.voice.startsWith("web:") && cfg.voice !== "web:auto") {
+    const name = cfg.voice.slice(4);
+    const v = de.find((x) => x.name === name);
+    if (v) return v;
+  }
+  const deDE = de.filter((v) => /de[-_]DE/i.test(v.lang));
+  const pool = deDE.length ? deDE : de;
+  return pool.find((v) => /premium|enhanced|erweitert|natural/i.test(v.name)) || pool.find((v) => /anna|helena|petra|katja/i.test(v.name)) || pool[0];
+}
+
+function webSpeech(text, rate) {
+  return new Promise((resolve) => {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { resolve(); return; }
+    const token = speakToken;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "de-DE"; u.rate = rate; u.pitch = 1;
+    const v = pickVoice();
+    if (v) u.voice = v;
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(t); resolve(); } };
+    // Sicherheitsnetz: auf manchen Geräten kommt „onend“ nicht an
+    const t = setTimeout(finish, 2500 + (text.length * 95) / rate);
+    u.onend = finish; u.onerror = finish;
+    try { speechSynthesis.cancel(); } catch {}
+    if (token !== speakToken) { finish(); return; }
+    speechSynthesis.speak(u);
+  });
+}
+
+// ---------- Azure-Stimmen (optional) ----------
 function playBuffer(arrayBuffer) {
   return new Promise((resolve, reject) => {
     if (!ctx) unlockAudio();
     const pr = ctx.decodeAudioData(arrayBuffer.slice(0), (buf) => {
-      stopSpeaking();
+      if (current) { try { current.stop(); } catch {} }
       const src = ctx.createBufferSource();
       src.buffer = buf; src.connect(ctx.destination);
       src.onended = () => { if (current === src) current = null; resolve(); };
@@ -55,17 +116,16 @@ function playBuffer(arrayBuffer) {
   });
 }
 const escXml = (s) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
-
-const cache = new Map(); // gleiche Sätze nicht neu erzeugen
-function synth(text, rate) {
-  const k = cfg.voice + "|" + rate + "|" + text;
+const cache = new Map();
+function synth(text, rate, voice) {
+  const k = voice + "|" + rate + "|" + text;
   if (cache.has(k)) return Promise.resolve(cache.get(k));
   return new Promise((resolve, reject) => {
     let c;
     try { c = speechConfig(); } catch (e) { reject(e); return; }
     c.speechSynthesisOutputFormat = SDK().SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
     const s = new (SDK().SpeechSynthesizer)(c, null);
-    const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="de-DE"><voice name="${cfg.voice}"><prosody rate="${rate}">${escXml(text)}</prosody></voice></speak>`;
+    const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="de-DE"><voice name="${voice}"><prosody rate="${rate}">${escXml(text)}</prosody></voice></speak>`;
     s.speakSsmlAsync(ssml, (r) => {
       s.close();
       if (r.reason === SDK().ResultReason.SynthesizingAudioCompleted) {
@@ -77,42 +137,36 @@ function synth(text, rate) {
   });
 }
 
-function webSpeech(text, rate) {
-  return new Promise((resolve) => {
-    if (!window.speechSynthesis) { resolve(); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "de-DE"; u.rate = rate;
-    const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.startsWith("de"));
-    if (v) u.voice = v;
-    u.onend = resolve; u.onerror = resolve;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  });
-}
-
-// Verbindungstest: Azure-Sprachausgabe ohne Rückfall auf die Gerätestimme.
+// Verbindungstest Azure (Spracherkennungs-Zugang über eine kurze Sprachausgabe)
 export async function testConnection(text) {
-  const audio = await synth(text, 0.85);
+  const audio = await synth(text, 0.85, "de-DE-KatjaNeural");
   await playBuffer(audio);
 }
 
-// Spricht Text; fällt auf die Gerätestimme zurück, wenn Azure nicht geht.
+// Spricht Text mit der eingestellten Stimme (Standard: Web Speech API, de-DE).
 export async function speak(text, rate = 0.85) {
   if (!text) return;
-  try {
-    const audio = await synth(text, rate);
-    await playBuffer(audio);
-  } catch {
-    await webSpeech(text, rate);
+  stopSpeaking();
+  const token = speakToken;
+  if (!cfg.voice.startsWith("web:") && isConfigured()) {
+    try {
+      const audio = await synth(text, rate, cfg.voice);
+      if (token !== speakToken) return;
+      await playBuffer(audio);
+      return;
+    } catch { /* Rückfall auf Web Speech */ }
   }
+  if (token !== speakToken) return;
+  await webSpeech(text, rate);
 }
 
 // ---------- Aufnahme ----------
 function recognizer(referenceText, { pronunciation = true } = {}) {
   const c = speechConfig();
   c.setProperty(SDK().PropertyId.Speech_SegmentationSilenceTimeoutMs, "1500");
-  c.setProperty(SDK().PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, "8000");
+  c.setProperty(SDK().PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, "10000");
   const r = new (SDK().SpeechRecognizer)(c, SDK().AudioConfig.fromDefaultMicrophoneInput());
-  if (pronunciation) {
+  if (pronunciation && referenceText) {
     const pa = new (SDK().PronunciationAssessmentConfig)(referenceText,
       SDK().PronunciationAssessmentGradingSystem.HundredMark,
       SDK().PronunciationAssessmentGranularity.Phoneme, true);
@@ -120,7 +174,10 @@ function recognizer(referenceText, { pronunciation = true } = {}) {
   }
   return r;
 }
-const jsonOf = (result) => JSON.parse(result.properties.getProperty(SDK().PropertyId.SpeechServiceResponse_JsonResult) || "{}");
+const jsonOf = (result) => {
+  try { return JSON.parse(result.properties.getProperty(SDK().PropertyId.SpeechServiceResponse_JsonResult) || "{}"); }
+  catch { return {}; }
+};
 
 // Ganzer Text: läuft, bis stop() aufgerufen wird. Liefert alle Abschnitte.
 export function startReading(referenceText) {
@@ -137,30 +194,40 @@ export function startReading(referenceText) {
           r.stopContinuousRecognitionAsync(() => { try { r.close(); } catch {} res({ segments, error }); },
             (err) => { try { r.close(); } catch {} res({ segments, error: error || String(err) }); });
         }),
-        cancel: () => { try { r.stopContinuousRecognitionAsync(() => r.close(), () => r.close()); } catch {} },
       });
     }, (err) => { try { r.close(); } catch {} reject(new Error(String(err))); });
   });
 }
 
-// Ein Wort / Satzteil: stoppt selbst bei einer Pause.
-export function readOnce(referenceText, { pronunciation = true } = {}) {
-  return new Promise((resolve, reject) => {
-    let r;
-    try { r = recognizer(referenceText, { pronunciation }); } catch (e) { reject(e); return; }
-    r.recognizeOnceAsync((result) => {
-      try { r.close(); } catch {}
-      if (result.reason === SDK().ResultReason.RecognizedSpeech) {
-        resolve({ segments: [jsonOf(result)], text: result.text || "" });
-      } else if (result.reason === SDK().ResultReason.Canceled) {
-        const d = SDK().CancellationDetails.fromResult(result);
-        if (d.reason === SDK().CancellationReason.Error) reject(new Error(d.errorDetails || "Fehler"));
-        else resolve({ segments: [], text: "" });
-      } else {
-        resolve({ segments: [], text: "" }); // nichts gehört
-      }
-    }, (err) => { try { r.close(); } catch {} reject(new Error(String(err))); });
+// Einzelnes Wort / Satzteil / freie Äußerung: dieselbe fortlaufende Erkennung wie beim ganzen Text.
+// Stoppt kurz nach der ersten erkannten Äußerung, beim Antippen (stop) oder nach maxMs.
+export function listenShort(referenceText, { pronunciation = true, maxMs = 12000, afterSpeechMs = 900 } = {}) {
+  let r;
+  try { r = recognizer(referenceText, { pronunciation }); } catch (e) { return { started: Promise.reject(e), done: Promise.reject(e), stop() {} }; }
+  const segments = [];
+  const texts = [];
+  let error = null, heard = false, stopped = false, timer = null, maxTimer = null;
+  let resolveDone;
+  const done = new Promise((res) => { resolveDone = res; });
+  const stop = () => {
+    if (stopped) return; stopped = true;
+    clearTimeout(timer); clearTimeout(maxTimer);
+    const fin = () => { try { r.close(); } catch {} resolveDone({ segments, text: texts.join(" ").trim(), heard, error }); };
+    try { r.stopContinuousRecognitionAsync(fin, fin); } catch { fin(); }
+  };
+  r.recognizing = () => { heard = true; clearTimeout(timer); };
+  r.recognized = (s, e) => {
+    if (e.result.reason === SDK().ResultReason.RecognizedSpeech) {
+      segments.push(jsonOf(e.result));
+      if (e.result.text) texts.push(e.result.text);
+      clearTimeout(timer);
+      timer = setTimeout(stop, afterSpeechMs);
+    }
+  };
+  r.canceled = (s, e) => { if (e.reason === SDK().CancellationReason.Error) error = e.errorDetails || "Fehler"; stop(); };
+  const started = new Promise((res, rej) => {
+    r.startContinuousRecognitionAsync(() => { maxTimer = setTimeout(stop, maxMs); res(); },
+      (err) => { stopped = true; try { r.close(); } catch {} rej(new Error(String(err))); });
   });
+  return { started, done, stop };
 }
-
-export const listenFree = () => readOnce("", { pronunciation: false });

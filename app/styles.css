@@ -237,3 +237,7 @@ input, textarea, select { font: inherit; color: inherit; -webkit-user-select: te
 .pin-pad button.blank { visibility: hidden; }
 .pin .err { color: var(--danger); min-height: 1.4em; font-weight: 700; }
 .linkbtn { border: 0; background: none; color: var(--blue-dark); text-decoration: underline; cursor: pointer; margin-top: 18px; }
+
+.w.tap, .ins.tap { cursor: pointer; }
+.w.tap:active { filter: brightness(.92); }
+.ins.tap { padding: 0; border-left-width: .38em; border-right-width: .38em; border-bottom-width: .62em; }

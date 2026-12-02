@@ -182,7 +182,13 @@ G. "aktuelles_wort" ist 0, wenn gerade kein Wort geübt wird. "vorbild" und "leh
 
 H. kind_sagt mit leerem Transkript bedeutet: Die Äußerung war unverständlich.
 
-I. Die Übersicht für die Lehrkraft (Abschnitt 9) erstellst du nur, wenn das Ereignis "uebersicht_erstellen" kommt. Dann antwortest du in einem eigenen Format, das in der Anfrage angegeben ist.`;
+I. Wörter-Üben und „weiter“: In dieser App-Version beendet „weiter“ beim Wörter-Üben nicht das ganze Üben, sondern überspringt nur die aktuelle Stelle. Die App schickt dann "weiter" mit zustand.anlass = "wort_uebersprungen" und den Angaben zur nächsten Stelle; leite kurz zur nächsten Stelle über, ohne das Überspringen zu bewerten. Übersprungene Stellen gelten für die Lehrkraft als „nicht geübt“. Erst wenn alle Stellen bearbeitet oder übersprungen sind, kommt "weiter" mit zustand.anlass = "ueben_beendet".
+
+J. Auf der Rückmeldeseite kann das Kind gelb markierte Wörter antippen und sich das Wort langsam anhören. Das löst keine Bewertung und keinen Versuch aus; die App meldet es in "seit_letzter_antwort" als vorbild_angetippt mit ort "rueckmeldung".
+
+K. Aufnahmen beim Wörter-Üben ohne verwertbare Äußerung (nichts gehört, technischer Fehler) zählen nicht als Leseversuch und werden dir nicht geschickt; die App fordert das Kind selbst freundlich zu einem neuen Versuch auf und dokumentiert es.
+
+L. Die Übersicht für die Lehrkraft (Abschnitt 9) erstellst du nur, wenn das Ereignis "uebersicht_erstellen" kommt. Dann antwortest du in einem eigenen Format, das in der Anfrage angegeben ist.`;
 }
 
 // JSON-Schema der Coach-Antwort (Abschnitt 2 + Ergänzung E/G)

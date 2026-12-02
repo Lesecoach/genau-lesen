@@ -78,7 +78,7 @@ async function coachEvent(event, hints = {}) {
         r = await askCoach(st, S.history, ev, S.words.length);
       } catch (e) {
         S.protocol.ausfaelle.push(describeError(e));
-        if (tryNo === 0) setCoach("Einen Moment, bitte. Versuch es gleich noch einmal.");
+        if (tryNo === 0) { setCoach("Einen Moment, bitte. Versuch es gleich noch einmal."); speakCoach(); }
       }
     }
   }
@@ -178,7 +178,7 @@ function render(thinking = false) {
       break;
     case "ueben":
       screen.append(practiceView());
-      actions.append(iconBtn(ICON.next, "Weiter", () => finishPractice("kind_tippt_weiter"), "soft"));
+      actions.append(iconBtn(ICON.next, "Weiter", skipItem, "soft"));
       break;
     case "nach_ueben":
       screen.append(readingView([], true));
@@ -196,16 +196,32 @@ function render(thinking = false) {
   }
 }
 
+// Gelbe Markierung, auf Wunsch antippbar: spielt das Wort (bzw. den Satzteil) als Vorbild ab.
+function markEl(tag, attrs, mark, tappable, text) {
+  if (!tappable) return h(tag, attrs, text || "");
+  const target = practiceTarget(mark, S.words);
+  return h(tag, { ...attrs, role: "button", tabindex: "0", onclick: () => {
+    az.unlockAudio();
+    S.protocol.tapsRueckmeldung = (S.protocol.tapsRueckmeldung || 0) + 1;
+    const pass = S.protocol.durchgaenge[S.protocol.durchgaenge.length - 1];
+    if (pass) { pass.vorbild_rueckmeldeseite = pass.vorbild_rueckmeldeseite || {}; pass.vorbild_rueckmeldeseite[target] = (pass.vorbild_rueckmeldeseite[target] || 0) + 1; }
+    S.pending.push({ ereignis: "vorbild_angetippt", position: mark.position, ort: "rueckmeldung" });
+    az.speak(target, 0.7);
+  } }, text || "");
+}
+
 function readingView(marks, dim = false) {
+  const tappable = S.step === "rueckmeldung" && settings().tapMarks !== false;
   const byPos = {}, gaps = new Set();
   marks.forEach((m) => { if (m.typ === "hinzugefuegt") gaps.add(m.position); else byPos[m.position] = m.typ; });
   const box = h("div", { class: "reading" + (dim ? " dim" : ""), lang: "de" });
   let p = null, para = -1;
   S.words.forEach((w) => {
     if (w.para !== para) { p = h("p"); box.append(p); para = w.para; }
-    if (gaps.has(w.pos)) p.append(h("span", { class: "ins", "aria-label": "hier ist ein Wort zu viel" }));
-    const cls = "w" + (byPos[w.pos] === "falsch_gelesen" ? " m-falsch" : byPos[w.pos] === "ausgelassen" ? " m-aus" : "");
-    p.append(h("span", { class: cls }, w.text), " ");
+    if (gaps.has(w.pos)) p.append(markEl("span", { class: "ins" + (tappable ? " tap" : ""), "aria-label": "Satzteil anhören" }, { position: w.pos, typ: "hinzugefuegt" }, tappable));
+    const m = byPos[w.pos];
+    const cls = "w" + (m === "falsch_gelesen" ? " m-falsch" : m === "ausgelassen" ? " m-aus" : "") + (m && tappable ? " tap" : "");
+    p.append(m ? markEl("span", { class: cls }, { position: w.pos, typ: m }, tappable, w.text) : h("span", { class: cls }, w.text), " ");
   });
   if (gaps.has(S.words.length + 1) && p) p.append(h("span", { class: "ins" }));
   return box;
@@ -233,7 +249,7 @@ function micIntro() {
 
 function micProblem(err) {
   const msg = az.explain(err);
-  if (msg === "mic_denied") return { kid: "Ich darf dich noch nicht hören. Frag bitte deine Lehrerin oder deinen Lehrer.", adult: "Mikrofon ist blockiert: In Safari auf „aA“ → Website-Einstellungen → Mikrofon → Erlauben." };
+  if (msg === "mic_denied") return { kid: "Ich darf dich noch nicht hören. Frag bitte deine Lehrerin oder deinen Lehrer.", adult: "Mikrofon ist blockiert. Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben. Chrome auf dem iPad: iPad-Einstellungen → Apps → Chrome → Mikrofon einschalten, dann Seite neu laden." };
   return { kid: "Das hat gerade nicht geklappt. Versuch es gleich noch einmal.", adult: msg };
 }
 function showProblem(p) {
@@ -328,11 +344,18 @@ function practiceView() {
     const [a, b] = it.target.split(" ");
     word.append(a || "", b ? h("span", { class: "gapline" }, " ") : "", b ? h("span", { class: "ins", style: "font-size:.6em" }) : "", b ? " " + b : "");
   } else word.append(it.target);
-  const mic = h("button", { class: "big-round" + (P.listening ? " listening" : ""), "aria-label": "Wort lesen", html: ICON.mic, onclick: practiceAttempt });
+  const mic = h("button", {
+    class: "big-round" + (P.listening ? " listening" : ""),
+    "aria-label": P.listening ? "Fertig gesprochen" : "Wort lesen",
+    html: P.listening ? ICON.stop : ICON.mic,
+    onclick: () => (P.listening ? P.ctl && P.ctl.stop() : practiceAttempt()),
+  });
   mic.disabled = S.busy && !P.listening;
   const spk = h("button", { class: "big-round soft", "aria-label": "Vorbild anhören", html: ICON.speaker, onclick: playModel });
   spk.disabled = it.attempts.length === 0 || S.busy;
-  return h("div", { class: "practice" }, word, h("div", { class: "practice-tools" }, mic, spk));
+  const view = h("div", { class: "practice" }, word, h("div", { class: "practice-tools" }, mic, spk));
+  if (P.listening) view.append(h("div", { class: "rec-indicator" }, h("span", { class: "rec-dot" })));
+  return view;
 }
 
 async function playModel() {
@@ -343,23 +366,35 @@ async function playModel() {
   await az.speak(it.model || it.target, 0.7);
 }
 
+// Ein Leseversuch beim Wörter-Üben: Aufnahme mit dem geübten Wort/Satzteil als Referenz.
 async function practiceAttempt() {
   const P = S.practice, it = P.items[P.idx];
   if (S.busy) return;
   az.unlockAudio(); az.stopSpeaking();
-  S.busy = true; P.listening = true; render();
+  await micIntro();
+  if (!az.isConfigured()) { showProblem({ kid: "Das hat gerade nicht geklappt. Frag bitte deine Lehrerin oder deinen Lehrer.", adult: az.explain("no_key") }); return; }
+  S.busy = true;
+  P.ctl = az.listenShort(it.target);
+  render(); // Mikrofon wird vorbereitet
   let rec;
   try {
-    rec = await az.readOnce(it.target);
+    await P.ctl.started;
+    // Erst „zuhören“ anzeigen, wenn das Mikrofon wirklich läuft (iPad braucht einen Moment)
+    await new Promise((r) => setTimeout(r, 300));
+    P.listening = true; render();
+    rec = await P.ctl.done;
   } catch (e) {
-    S.busy = false; P.listening = false; render();
-    showProblem(micProblem(e));
-    return;
+    rec = { segments: [], text: "", heard: false, error: e };
   }
-  P.listening = false;
-  if (!rec.segments.length || !rec.text.trim()) {
+  P.listening = false; P.ctl = null;
+  const usable = rec.segments.length && wordResults(tokenize(it.target), rec.segments).entries.some((e) => e.fehlertyp !== "Omission" || e.erkannt);
+  if (!usable) {
+    // Kein Aussprachefehler: Aufnahme ohne verwertbare Äußerung – freundlich neu versuchen lassen
+    it.failed = (it.failed || []);
+    it.failed.push(rec.error ? "Aufnahme fehlgeschlagen: " + az.explain(rec.error) : rec.heard ? "Äußerung nicht verwertbar" : "nichts gehört");
     S.busy = false; render();
-    await say("Ich habe nichts gehört. Tippe auf das Mikrofon und lies noch einmal.");
+    if (rec.error && az.explain(rec.error) === "mic_denied") { showProblem(micProblem(rec.error)); return; }
+    await say(rec.error ? "Das hat gerade nicht geklappt. Tippe noch einmal auf das Mikrofon." : "Ich habe dich nicht gut gehört. Tippe auf das Mikrofon und lies das Wort noch einmal.");
     return;
   }
   render(true);
@@ -368,9 +403,9 @@ async function practiceAttempt() {
   const res = wordResults(tw, rec.segments);
   const st = settings();
   const regelGelungen = !res.unbrauchbar && ruleMarks(res.entries, tw, st.thLow, st.thHigh).length === 0;
-  const r = await coachEvent({ ereignis: "wort_versuch", position: it.mark.position, uebungstext: it.target, azure: res.entries, erkannter_text: res.transcript, zustand: practiceState(it, attempt) }, { regel_gelungen: regelGelungen });
+  const r = await coachEvent({ ereignis: "wort_versuch", position: it.mark.position, uebungstext: it.target, azure: res.entries, erkannter_text: res.transcript || rec.text, zustand: practiceState(it, attempt) }, { regel_gelungen: regelGelungen });
   const ok = r.versuch_gelungen ? r.versuch_gelungen === "ja" : regelGelungen;
-  it.attempts.push({ nr: attempt, erkannt: res.transcript, gelungen: ok });
+  it.attempts.push({ nr: attempt, erkannt: res.transcript || rec.text, gelungen: ok });
   if (r.vorbild) it.model = r.vorbild;
   S.busy = false;
   if (ok || attempt >= 3) {
@@ -386,18 +421,29 @@ async function practiceAttempt() {
   if (r.vorbild) await az.speak(r.vorbild, 0.7);
 }
 
+// „Weiter“ beim Wörter-Üben: nur die aktuelle Stelle überspringen.
+async function skipItem() {
+  const P = S.practice, it = P.items[P.idx];
+  if (S.busy) return;
+  az.unlockAudio(); az.stopSpeaking();
+  it.result = it.attempts.length ? "nicht geübt (übersprungen nach " + it.attempts.length + " Versuch" + (it.attempts.length > 1 ? "en" : "") + ")" : "nicht geübt (übersprungen)";
+  if (P.idx + 1 >= P.items.length) return finishPractice("letzte_stelle_uebersprungen");
+  P.idx++;
+  const next = P.items[P.idx];
+  S.busy = true; render(true);
+  const r = await coachEvent({ ereignis: "weiter", zustand: { anlass: "wort_uebersprungen", uebersprungen: it.target, ...practiceState(next, 0) } });
+  S.busy = false; render();
+  await say(r.sprechen);
+}
+
 function nextItem() {
   const P = S.practice;
   if (P.idx + 1 < P.items.length) { P.idx++; render(); }
-  else finishPractice("alle_stellen_geuebt");
+  else finishPractice("alle_stellen_bearbeitet");
 }
 
 async function finishPractice(how) {
   az.unlockAudio(); az.stopSpeaking();
-  const P = S.practice;
-  if (how === "kind_tippt_weiter") {
-    P.items.forEach((it) => { if (it.result === "nicht geübt" && it.attempts.length) it.result = "nicht erfolgreich geübt (Üben beendet)"; });
-  }
   const naechstes = S.pass <= 2 ? "erneut_lesen" : S.pass <= 4 ? "auswahl" : "abschluss";
   S.busy = true; render(true);
   const r = await coachEvent({ ereignis: "weiter", zustand: { anlass: "ueben_beendet", wie: how, naechstes } });
@@ -454,7 +500,8 @@ async function saveResult(session) {
   protocol.durchgaenge.forEach((d) => (d.ueben || []).forEach((u) => {
     u.uebungstext = u.target; u.ergebnis = u.result; u.vorbild_abgespielt = u.plays;
     u.versuche = u.attempts; u.position = u.mark.position; u.typ = u.mark.typ;
-    delete u.target; delete u.result; delete u.plays; delete u.attempts; delete u.mark; delete u.model;
+    u.aufnahmen_ohne_verwertbare_aeusserung = u.failed || [];
+    delete u.target; delete u.result; delete u.plays; delete u.attempts; delete u.mark; delete u.model; delete u.failed;
   }));
   const id = uid();
   const counted = protocol.durchgaenge.filter((d) => !d.unbrauchbar);
@@ -483,9 +530,12 @@ async function childSpeaks() {
   S.busy = true;
   render();
   coachEl.talk.classList.add("listening"); coachEl.talk.disabled = false;
-  let text = "";
-  try { text = (await az.listenFree()).text.trim(); }
+  const ctl = az.listenShort("", { pronunciation: false, afterSpeechMs: 1200 });
+  coachEl.talk.onclick = () => ctl.stop();
+  let text = "", rec;
+  try { await ctl.started; rec = await ctl.done; text = rec.text.trim(); }
   catch (e) { S.busy = false; render(); showProblem(micProblem(e)); return; }
+  if (rec.error && !text) { S.busy = false; render(); showProblem(micProblem(rec.error)); return; }
   render(true);
   S.protocol.aeusserungen.push(text);
   const r = await coachEvent({ ereignis: "kind_sagt", transkript: text });

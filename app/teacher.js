@@ -309,7 +309,11 @@ function drawEinstellungen(wrap) {
     azureRegion: h("select", {}, ...REGIONS.map((r) => h("option", { value: r, selected: s.azureRegion === r }, r))),
     claudeKey: h("input", { type: "password", value: s.claudeKey, autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "sk-ant-…" }),
     model: h("select", {}, ...MODELS.map((m) => h("option", { value: m.id, selected: s.model === m.id }, m.label))),
-    voice: h("select", {}, ...VOICES.map(([v, l]) => h("option", { value: v, selected: s.voice === v }, l))),
+    voice: h("select", {},
+      h("option", { value: "web:auto", selected: s.voice === "web:auto" }, "Gerätestimme Deutsch – automatisch (Web Speech API)"),
+      ...az.deviceVoices().map((v) => h("option", { value: "web:" + v.name, selected: s.voice === "web:" + v.name }, "Gerätestimme: " + v.name + " (" + v.lang + ")")),
+      h("optgroup", { label: "Azure-Stimmen (brauchen Azure-Schlüssel)" }, ...VOICES.map(([v, l]) => h("option", { value: v, selected: s.voice === v }, "Azure: " + l)))),
+    tapMarks: h("input", { type: "checkbox", checked: s.tapMarks !== false, style: "width:24px;height:24px;vertical-align:middle;margin-right:8px" }),
     rate: h("input", { type: "number", min: "0.6", max: "1.2", step: "0.05", value: s.rate, inputmode: "decimal" }),
     thLow: h("input", { type: "number", min: "0", max: "100", value: s.thLow, inputmode: "numeric" }),
     thHigh: h("input", { type: "number", min: "0", max: "100", value: s.thHigh, inputmode: "numeric" }),
@@ -317,7 +321,7 @@ function drawEinstellungen(wrap) {
   const status = h("div", { class: "status" });
   const read = () => ({
     azureKey: f.azureKey.value.trim(), azureRegion: f.azureRegion.value, claudeKey: f.claudeKey.value.trim(), model: f.model.value,
-    voice: f.voice.value, rate: Math.min(1.2, Math.max(0.6, parseFloat(f.rate.value) || 0.85)),
+    voice: f.voice.value, tapMarks: f.tapMarks.checked, rate: Math.min(1.2, Math.max(0.6, parseFloat(f.rate.value) || 0.85)),
     thLow: Math.min(100, Math.max(0, parseInt(f.thLow.value, 10) || 50)), thHigh: Math.min(100, Math.max(0, parseInt(f.thHigh.value, 10) || 70)),
   });
   const store = () => {
@@ -357,7 +361,9 @@ function drawEinstellungen(wrap) {
     h("div", { class: "grid2" },
       h("div", {}, h("label", {}, "Stimme"), f.voice),
       h("div", {}, h("label", {}, "Sprechgeschwindigkeit Coach (0,6–1,2)"), f.rate)),
-    h("p", { class: "hint" }, "Das Aussprachevorbild wird immer langsamer (0,7) gesprochen."),
+    h("p", { class: "hint" }, "Standard ist die deutsche Gerätestimme (Web Speech API). Das Aussprachevorbild wird immer langsamer (0,7) gesprochen. Auf dem iPad gibt es bessere Stimmen unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch (z. B. „Anna (Erweitert)“ laden)."),
+    h("label", {}, f.tapMarks, "Gelb markierte Wörter auf der Rückmeldeseite antippbar (Wort langsam anhören)"),
+    h("p", { class: "hint" }, "Hinweis: Systemprompt v8 sieht vor, die richtige Aussprache auf der Rückmeldeseite noch nicht vorzuspielen. Ausschalten, um dem Systemprompt genau zu folgen."),
     h("div", { class: "grid2" },
       h("div", {}, h("label", {}, "„falsch ausgesprochen“ unter"), f.thLow),
       h("div", {}, h("label", {}, "„korrekt“ ab"), f.thHigh)),

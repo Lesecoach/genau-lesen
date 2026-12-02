@@ -117,6 +117,7 @@ export function fallbackCoach(event) {
       if (z.letzter_versuch) return { ...base, schritt: "woerter_ueben", versuch_gelungen: "nein", sprechen: "Das üben wir ein anderes Mal. Weiter geht’s." };
       return { ...base, schritt: "woerter_ueben", versuch_gelungen: "nein", vorbild: z.uebungstext || "", sprechen: "Hör gut zu und sprich es nach." };
     case "weiter":
+      if (z.anlass === "wort_uebersprungen") return { ...base, schritt: "woerter_ueben", sprechen: "Hier kommt das nächste Wort. Lies es selbst." };
       if (z.anlass === "zum_ueben") return { ...base, schritt: "woerter_ueben", sprechen: "Lies das Wort selbst. Tippe dazu auf das Mikrofon." };
       if (z.anlass === "ueben_beendet") {
         if (z.naechstes === "auswahl") return { ...base, schritt: "woerter_ueben", sprechen: "Du kannst den Text noch einmal lesen oder fertig sein. Was möchtest du?" };
@@ -160,8 +161,11 @@ export function fallbackOverview(p) {
     if (d.unbrauchbar) return;
     L.push("- Markierte Stellen: " + (d.markierungen.map((m) => m.wort + " (Pos. " + m.position + ", " + m.typ + ")").join(", ") || "keine"));
     (d.ueben || []).forEach((u) => {
-      L.push("- Wörter üben – " + u.uebungstext + ": " + u.ergebnis + "; Vorbild abgespielt: " + u.vorbild_abgespielt + "×");
+      const f = (u.aufnahmen_ohne_verwertbare_aeusserung || []).length;
+      L.push("- Wörter üben – " + u.uebungstext + ": " + u.ergebnis + "; Vorbild abgespielt: " + u.vorbild_abgespielt + "×" + (f ? "; Aufnahmen ohne verwertbare Äußerung (nicht als Versuch gezählt): " + f : ""));
     });
+    const vr = d.vorbild_rueckmeldeseite || {};
+    if (Object.keys(vr).length) L.push("- Auf der Rückmeldeseite angehört: " + Object.keys(vr).map((k) => k + " " + vr[k] + "×").join(", "));
   });
   if (p.notizen.length) { L.push(""); L.push("Notizen des Lesecoachs"); p.notizen.forEach((n) => L.push("- " + n)); }
   L.push("");

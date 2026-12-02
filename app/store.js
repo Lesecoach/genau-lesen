@@ -6,8 +6,8 @@ const DEFAULT = () => ({
   settings: {
     azureKey: "", azureRegion: "westeurope",
     claudeKey: "", model: "claude-haiku-5-5",
-    voice: "de-DE-KatjaNeural", rate: 0.85,
-    thLow: 50, thHigh: 70,
+    voice: "web:auto", voiceVersion: 2, rate: 0.85,
+    thLow: 50, thHigh: 70, tapMarks: true,
   },
   animals: [],          // ["fuchs", ...]
   texts: [],            // [{id, title, body, created}]
@@ -24,7 +24,10 @@ function load() {
     if (!raw) return DEFAULT();
     const d = JSON.parse(raw);
     const base = DEFAULT();
-    return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, flags: { ...base.flags, ...(d.flags || {}) } };
+    const out = { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, flags: { ...base.flags, ...(d.flags || {}) } };
+    // Umstellung: Sprachausgabe standardmäßig über die Web Speech API
+    if (!(d.settings && d.settings.voiceVersion >= 2)) { out.settings.voice = "web:auto"; out.settings.voiceVersion = 2; }
+    return out;
   } catch {
     return DEFAULT();
   }

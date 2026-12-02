@@ -295,11 +295,6 @@ function drawErgebnisse(wrap) {
 }
 
 // ---------- Einstellungen ----------
-const VOICES = [
-  ["de-DE-KatjaNeural", "Katja (weiblich)"], ["de-DE-AmalaNeural", "Amala (weiblich)"], ["de-DE-LouisaNeural", "Louisa (weiblich)"],
-  ["de-DE-SeraphinaMultilingualNeural", "Seraphina (weiblich, sehr natürlich)"], ["de-DE-ConradNeural", "Conrad (männlich)"],
-  ["de-DE-KillianNeural", "Killian (männlich)"], ["de-DE-FlorianMultilingualNeural", "Florian (männlich, sehr natürlich)"], ["de-DE-GiselaNeural", "Gisela (Kinderstimme)"],
-];
 const REGIONS = ["westeurope", "germanywestcentral", "northeurope", "swedencentral", "francecentral", "switzerlandnorth"];
 
 function drawEinstellungen(wrap) {
@@ -309,10 +304,7 @@ function drawEinstellungen(wrap) {
     azureRegion: h("select", {}, ...REGIONS.map((r) => h("option", { value: r, selected: s.azureRegion === r }, r))),
     claudeKey: h("input", { type: "password", value: s.claudeKey, autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "sk-ant-…" }),
     model: h("select", {}, ...MODELS.map((m) => h("option", { value: m.id, selected: s.model === m.id }, m.label))),
-    voice: h("select", {},
-      h("option", { value: "web:auto", selected: s.voice === "web:auto" }, "Gerätestimme Deutsch – automatisch (Web Speech API)"),
-      ...az.deviceVoices().map((v) => h("option", { value: "web:" + v.name, selected: s.voice === "web:" + v.name }, "Gerätestimme: " + v.name + " (" + v.lang + ")")),
-      h("optgroup", { label: "Azure-Stimmen (brauchen Azure-Schlüssel)" }, ...VOICES.map(([v, l]) => h("option", { value: v, selected: s.voice === v }, "Azure: " + l)))),
+    voice: { value: s.voice },
     tapMarks: h("input", { type: "checkbox", checked: s.tapMarks !== false, style: "width:24px;height:24px;vertical-align:middle;margin-right:8px" }),
     rate: h("input", { type: "number", min: "0.6", max: "1.2", step: "0.05", value: s.rate, inputmode: "decimal" }),
     thLow: h("input", { type: "number", min: "0", max: "100", value: s.thLow, inputmode: "numeric" }),
@@ -355,13 +347,13 @@ function drawEinstellungen(wrap) {
       }, html: ICON.check + "<span>Speichern &amp; Verbindung testen</span>" }))),
     status);
 
+  wrap.append(voiceCard(s, f, store));
+
   const st2 = h("div", { class: "status" });
   wrap.append(h("div", { class: "card" },
     h("h2", {}, "Sprache und Auswertung"),
-    h("div", { class: "grid2" },
-      h("div", {}, h("label", {}, "Stimme"), f.voice),
-      h("div", {}, h("label", {}, "Sprechgeschwindigkeit Coach (0,6–1,2)"), f.rate)),
-    h("p", { class: "hint" }, "Standard ist die deutsche Gerätestimme (Web Speech API). Das Aussprachevorbild wird immer langsamer (0,7) gesprochen. Auf dem iPad gibt es bessere Stimmen unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch (z. B. „Anna (Erweitert)“ laden)."),
+    h("label", {}, "Sprechgeschwindigkeit Coach (0,6–1,2)"), f.rate,
+    h("p", { class: "hint" }, "Das Aussprachevorbild wird immer langsamer (0,7) gesprochen."),
     h("label", {}, f.tapMarks, "Gelb markierte Wörter auf der Rückmeldeseite antippbar (Wort langsam anhören)"),
     h("p", { class: "hint" }, "Hinweis: Systemprompt v8 sieht vor, die richtige Aussprache auf der Rückmeldeseite noch nicht vorzuspielen. Ausschalten, um dem Systemprompt genau zu folgen."),
     h("div", { class: "grid2" },
@@ -370,7 +362,7 @@ function drawEinstellungen(wrap) {
     h("p", { class: "hint" }, "Dazwischen: „nicht sicher beurteilbar“ – keine Markierung. Startwerte laut Systemprompt: 50 und 70."),
     h("div", { class: "rowbtns" },
       h("button", { class: "tbtn", onclick: () => { if (store()) { st2.className = "status ok"; st2.textContent = "Gespeichert."; } }, html: ICON.check + "<span>Speichern</span>" }),
-      h("button", { class: "tbtn soft", onclick: async () => { if (!store()) return; az.unlockAudio(); await az.speak("Hallo, ich bin dein Lesecoach.", s.rate); await az.speak("Freunde", 0.7); }, html: ICON.speaker + "<span>Stimme anhören</span>" })),
+    ),
     st2));
 
   wrap.append(h("div", { class: "card" },
@@ -380,6 +372,76 @@ function drawEinstellungen(wrap) {
       h("button", { class: "tbtn danger", onclick: confirmReset }, "App zurücksetzen")),
     h("p", { class: "hint" }, "„App zurücksetzen“ löscht alle Daten auf diesem Gerät."),
     h("p", { class: "hint" }, "Technik-Test (Einzelauswertung mit Azure-Rohdaten): ", h("a", { href: "test.html", target: "_blank" }, "test.html"))));
+}
+
+// ---------- Stimmenauswahl ----------
+let azureVoices = null, azureVoicesError = "", azureVoicesFor = "";
+const PREFERRED = ["Seraphina", "Florian", "Katja", "Amala", "Conrad", "Killian", "Louisa", "Gisela"];
+function voiceRank(v) {
+  let r = 100;
+  const i = PREFERRED.findIndex((n) => v.label.includes(n) || v.name.includes(n));
+  if (i >= 0) r = i * 3;
+  if (v.hd) r -= 2;
+  if (v.multi) r -= 1;
+  return r;
+}
+function voiceCard(s, f, store) {
+  const sample = h("input", { type: "text", value: "Hallo, ich bin dein Lesecoach. Lies mir den Text laut vor." });
+  const status = h("div", { class: "status" });
+  const current = h("p", { style: "margin:4px 0 0" });
+  const listAz = h("ul", { class: "list" });
+  const listWeb = h("ul", { class: "list" });
+  const nameOf = (v) => {
+    if (v === "web:auto") return "Gerätestimme automatisch";
+    if (v.startsWith("web:")) return "Gerätestimme " + v.slice(4);
+    const a = (azureVoices || []).find((x) => x.name === v);
+    return "Azure: " + (a ? a.label : v.replace(/^de-DE-/, "").replace(/Neural$/, ""));
+  };
+  const showCurrent = () => { current.textContent = "Ausgewählt: " + nameOf(s.voice); };
+  const choose = (v) => { f.voice.value = v; if (store()) { showCurrent(); fill(); status.className = "status ok"; status.textContent = "Stimme gespeichert."; } };
+  const play = async (v, btn) => {
+    az.unlockAudio(); btn.disabled = true; status.className = "status"; status.textContent = "";
+    try { await az.previewVoice(v, sample.value || "Hallo", s.rate); await az.previewVoice(v, "Freunde", 0.7); }
+    catch (e) { status.className = "status err"; status.textContent = "Anhören nicht möglich: " + az.explain(e); }
+    btn.disabled = false;
+  };
+  const row = (v, label, badges) => {
+    const on = s.voice === v;
+    const pb = h("button", { class: "iconbtn", "aria-label": "Anhören", html: ICON.play });
+    pb.onclick = () => play(v, pb);
+    return h("li", {}, pb,
+      h("div", { class: "grow" }, h("strong", {}, label), badges.length ? h("div", { class: "sub" }, badges.join(" · ")) : ""),
+      on ? h("span", { class: "badge done" }, "✓ ausgewählt") : h("button", { class: "tbtn soft", onclick: () => choose(v) }, "Auswählen"));
+  };
+  const fill = () => {
+    listAz.textContent = ""; listWeb.textContent = "";
+    if (!s.azureKey) listAz.append(h("li", {}, h("span", { class: "sub" }, "Für Azure-Stimmen oben den Azure-Schlüssel eintragen und speichern.")));
+    else if (azureVoicesError) listAz.append(h("li", {}, h("span", { class: "sub" }, "Stimmen konnten nicht geladen werden: " + azureVoicesError)));
+    else if (!azureVoices) listAz.append(h("li", {}, h("span", { class: "sub" }, "Lade Azure-Stimmen …")));
+    else [...azureVoices].sort((a, b) => voiceRank(a) - voiceRank(b) || a.label.localeCompare(b.label)).forEach((v) => {
+      const badges = [v.child ? "Kinderstimme" : v.female ? "weiblich" : v.male ? "männlich" : ""].filter(Boolean);
+      if (v.hd) badges.push("HD – besonders natürlich");
+      if (v.multi) badges.push("sehr natürlich");
+      listAz.append(row(v.name, v.label, badges));
+    });
+    listWeb.append(row("web:auto", "Gerätestimme Deutsch – automatisch", ["Web Speech API, ohne Azure"]));
+    az.deviceVoices().forEach((v) => listWeb.append(row("web:" + v.name, v.name, [v.lang])));
+  };
+  const load = () => {
+    const key = s.azureKey + "|" + s.azureRegion;
+    if (!s.azureKey || (azureVoicesFor === key && (azureVoices || azureVoicesError))) return;
+    azureVoicesFor = key; azureVoices = null; azureVoicesError = "";
+    az.listAzureVoices().then((v) => { azureVoices = v; }, (e) => { azureVoicesError = az.explain(e); }).then(() => { showCurrent(); fill(); });
+  };
+  showCurrent(); fill(); load();
+  return h("div", { class: "card" },
+    h("h2", {}, "Stimme des Lesecoachs"), current,
+    h("label", {}, "Probesatz"), sample,
+    h("p", { class: "hint" }, "▶ spielt den Probesatz und danach das Wort „Freunde“ als langsames Aussprachevorbild."),
+    h("h3", {}, "Azure-Stimmen"), listAz,
+    h("h3", {}, "Gerätestimmen"), listWeb,
+    h("p", { class: "hint" }, "Bessere Gerätestimmen fürs iPad: Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch, z. B. „Anna (Erweitert)“ laden."),
+    status);
 }
 
 function testAzure() {

@@ -137,6 +137,40 @@ function synth(text, rate, voice) {
   });
 }
 
+// Alle deutschen Azure-Stimmen der eingestellten Region
+export function listAzureVoices() {
+  return new Promise((resolve, reject) => {
+    let c;
+    try { c = speechConfig(); } catch (e) { reject(e); return; }
+    const s = new (SDK().SpeechSynthesizer)(c, null);
+    s.getVoicesAsync("de-DE").then((res) => {
+      s.close();
+      const list = (res && res.voices) || [];
+      if (!list.length) { reject(new Error((res && res.errorDetails) || "Keine Stimmen gefunden")); return; }
+      resolve(list.map((v) => ({
+        name: v.shortName || v.name,
+        label: v.localName || v.displayName || v.shortName,
+        female: v.gender === 1, male: v.gender === 2,
+        hd: /DragonHD/i.test(v.shortName || v.name),
+        multi: /Multilingual/i.test(v.shortName || v.name),
+        child: /Gisela/i.test(v.shortName || v.name),
+      })));
+    }, (e) => { s.close(); reject(e); });
+  });
+}
+
+// Probehören einer bestimmten Stimme (Azure-Name oder "web:<Name>" / "web:auto")
+export async function previewVoice(voice, text, rate = 0.85) {
+  stopSpeaking();
+  if (voice.startsWith("web:")) {
+    const saved = cfg.voice; cfg.voice = voice;
+    try { await webSpeech(text, rate); } finally { cfg.voice = saved; }
+    return;
+  }
+  const audio = await synth(text, rate, voice);
+  await playBuffer(audio);
+}
+
 // Verbindungstest Azure (Spracherkennungs-Zugang über eine kurze Sprachausgabe)
 export async function testConnection(text) {
   const audio = await synth(text, 0.85, "de-DE-KatjaNeural");

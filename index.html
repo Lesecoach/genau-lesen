@@ -196,6 +196,16 @@
       <p class="hint">Schwellen ändern wertet dieselbe Aufnahme sofort neu aus (Entscheidungstabelle aus dem Systemprompt v8).</p>
       <p><strong>Erkannt:</strong> <span id="transcript"></span></p>
       <div class="tablewrap"><table id="resultTable"></table></div>
+      <label for="testNote">Was habe ich absichtlich anders gelesen? (optional)</label>
+      <textarea id="testNote" style="min-height:70px" placeholder="z. B. „kleine“ ausgelassen, „Hund“ statt „Fuchs“, „schnell“ hinzugefügt"></textarea>
+      <div class="btns">
+        <button id="btnCopy" class="secondary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+          Ergebnis kopieren
+        </button>
+      </div>
+      <p class="hint">Kopiert Lesetext, Erkanntes, Schwellen, Notiz und Tabelle als Text – zum Einfügen in ein gemeinsames Dokument.</p>
+      <div id="statusCopy" class="status"></div>
       <details>
         <summary>Rohdaten von Azure</summary>
         <pre id="raw"></pre>
@@ -506,6 +516,7 @@
 
   // ---------- Ergebnis anzeigen ----------
   let last = null; // { words, segments }
+  let report = null; // { header: [...], rows: [[...]] } für „Ergebnis kopieren“
   function showResult() {
     if (!last) return;
     const lo = +$("thLow").value || 50, hi = +$("thHigh").value || 70;
@@ -530,11 +541,16 @@
 
     const tbl = $("resultTable");
     tbl.textContent = "";
+    const header = ["Pos.", "Zielwort", "Erkannt", "Azure", "Score", "Entscheidung"];
     const head = tbl.insertRow();
-    ["Pos.", "Zielwort", "Erkannt", "Azure", "Score", "Entscheidung"].forEach((h) => {
+    header.forEach((h) => {
       const th = document.createElement("th"); th.textContent = h; head.append(th);
     });
+    const marked = res.unusable ? 0 : res.per.filter((p) => p.mark).length + new Set(res.inserted.map((x) => x.gap)).size;
+    report = { header, rows: [], lo, hi, unusable: res.unusable, marked,
+      text: words.map((w) => w.text).join(" "), transcript: $("transcript").textContent };
     const addRow = (cells, cls) => {
+      report.rows.push(cells.map(String));
       const tr = tbl.insertRow();
       cells.forEach((c, k) => { const td = tr.insertCell(); td.textContent = c; if (k === 5 && cls) td.className = cls; });
     };
@@ -551,6 +567,59 @@
   }
   $("thLow").addEventListener("input", showResult);
   $("thHigh").addEventListener("input", showResult);
+
+  // ---------- Ergebnis kopieren ----------
+  function deviceName() {
+    const ua = navigator.userAgent;
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const os = ipad ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android"
+      : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Linux/.test(ua) ? "Linux" : "anderes Gerät";
+    const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox"
+      : /Safari\//.test(ua) ? "Safari" : "Browser";
+    return os + ", " + br;
+  }
+  function reportText() {
+    const r = report;
+    const lines = [
+      "Genau lesen – Technik-Test",
+      "Datum: " + new Date().toLocaleString("de-DE"),
+      "Gerät: " + deviceName(),
+      "Stimme: " + $("voice").selectedOptions[0].textContent,
+      "Schwellen: falsch unter " + r.lo + ", korrekt ab " + r.hi,
+      "",
+      "Lesetext: " + r.text,
+      "Erkannt: " + r.transcript,
+      "Absichtlich anders gelesen: " + ($("testNote").value.trim() || "(keine Angabe)"),
+      "Ergebnis: " + (r.unusable ? "unbrauchbare Aufnahme (weniger als die Hälfte erkannt)"
+        : r.marked ? r.marked + " Stelle(n) markiert" : "keine Markierung"),
+      "",
+      r.header.join("\t"),
+      ...r.rows.map((row) => row.join("\t")),
+    ];
+    return lines.join("\n");
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy"); ta.remove();
+      ok ? resolve() : reject(new Error("Kopieren nicht möglich"));
+    });
+  }
+  $("btnCopy").addEventListener("click", async () => {
+    if (!report) return;
+    const text = reportText();
+    try {
+      await copyText(text);
+      setStatus($("statusCopy"), "Kopiert! Jetzt im gemeinsamen Dokument einfügen.", "ok");
+    } catch {
+      $("raw").textContent = text;
+      $("raw").parentElement.open = true;
+      setStatus($("statusCopy"), "Kopieren hat nicht geklappt. Der Text steht unten unter „Rohdaten“ zum Markieren.", "err");
+    }
+  });
 
   function makeRecognizer(referenceText) {
     const cfg = config();
